@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { credentialsSchema, registerSchema } from "@/lib/validation";
+import {
+  createTicketSchema,
+  credentialsSchema,
+  registerSchema,
+} from "@/lib/validation";
 
 describe("registerSchema", () => {
   it("normalises the email and keeps valid input", () => {
@@ -75,5 +79,43 @@ describe("credentialsSchema", () => {
       email: "casey@example.com",
       password: "Passw0rd!",
     });
+  });
+});
+
+describe("createTicketSchema", () => {
+  const valid = {
+    subject: "Cannot reset my password",
+    description: "I have tried twice and no email arrives.",
+  };
+
+  it("defaults the priority to MEDIUM", () => {
+    const result = createTicketSchema.safeParse(valid);
+
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ ...valid, priority: "MEDIUM" });
+  });
+
+  it("trims the subject and description", () => {
+    const result = createTicketSchema.safeParse({
+      subject: "  Printer offline  ",
+      description: "  The office printer will not connect.  ",
+      priority: "HIGH",
+    });
+
+    expect(result.data).toEqual({
+      subject: "Printer offline",
+      description: "The office printer will not connect.",
+      priority: "HIGH",
+    });
+  });
+
+  it.each([
+    ["short subject", { ...valid, subject: "ab" }],
+    ["short description", { ...valid, description: "too short" }],
+    ["unknown priority", { ...valid, priority: "URGENT" }],
+    ["status supplied by the client", { ...valid, status: "RESOLVED" }],
+    ["owner supplied by the client", { ...valid, customerId: "someone-else" }],
+  ])("rejects %s", (_label, payload) => {
+    expect(createTicketSchema.safeParse(payload).success).toBe(false);
   });
 });

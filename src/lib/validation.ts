@@ -37,3 +37,28 @@ export const credentialsSchema = z.object({
   email: z.string().trim().toLowerCase().min(1).max(200),
   password: z.string().min(1).max(200),
 });
+
+export const ticketStatusSchema = z.enum([
+  "OPEN",
+  "IN_PROGRESS",
+  "RESOLVED",
+  "CLOSED",
+]);
+
+export const ticketPrioritySchema = z.enum(["LOW", "MEDIUM", "HIGH"]);
+
+export const createTicketSchema = z.strictObject({
+  subject: z
+    .string()
+    .trim()
+    .min(3, "Subject must be at least 3 characters.")
+    .max(120, "Subject must be 120 characters or fewer."),
+  description: z
+    .string()
+    .trim()
+    .min(10, "Description must be at least 10 characters.")
+    .max(5000, "Description must be 5000 characters or fewer."),
+  priority: ticketPrioritySchema.default("MEDIUM"),
+});
+
+export type CreateTicketInput = z.infer<typeof createTicketSchema>;

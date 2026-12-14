@@ -29,8 +29,8 @@ with tests and its own commit.
 | Project scaffold, lint, typecheck, tests, CI | ✅ Done |
 | Database schema, migrations, seed data | ✅ Done |
 | Registration, sign-in, roles | ✅ Done |
-| Ticket creation and scoped list | 🚧 Next |
-| Ticket details and replies | ⬜ Planned |
+| Ticket creation and scoped list | ✅ Done |
+| Ticket details and replies | 🚧 Next |
 | Status and priority management | ⬜ Planned |
 | Search and filters | ⬜ Planned |
 | Customer and staff interfaces | ⬜ Planned |
