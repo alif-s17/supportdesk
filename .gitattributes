@@ -1,0 +1,6 @@
+# Normalize line endings so the project behaves the same on Windows and in CI.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
