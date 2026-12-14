@@ -27,8 +27,8 @@ with tests and its own commit.
 | Feature | State |
 | --- | --- |
 | Project scaffold, lint, typecheck, tests, CI | ✅ Done |
-| Database schema, migrations, seed data | 🚧 Next |
-| Registration, sign-in, roles | ⬜ Planned |
+| Database schema, migrations, seed data | ✅ Done |
+| Registration, sign-in, roles | 🚧 Next |
 | Ticket creation and scoped list | ⬜ Planned |
 | Ticket details and replies | ⬜ Planned |
 | Status and priority management | ⬜ Planned |
@@ -56,7 +56,8 @@ cp .env.example .env
 # 3. Start PostgreSQL
 docker compose up -d
 
-# 4. Apply database migrations and seed demo data
+# 4. Generate the Prisma client, apply migrations, and seed demo data
+npm run db:generate
 npm run db:migrate
 npm run db:seed
 
@@ -65,6 +66,13 @@ npm run dev
 ```
 
 The app runs on <http://localhost:3000>.
+
+The seed script creates two demo accounts (both configurable in `.env`):
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@supportdesk.test` | `Admin123!` |
+| Customer | `customer@supportdesk.test` | `Customer123!` |
 
 ## Scripts
 
@@ -77,6 +85,13 @@ The app runs on <http://localhost:3000>.
 | `npm run typecheck` | Generate route types and type-check |
 | `npm test` | Run the Vitest suite |
 | `npm run test:watch` | Run tests in watch mode |
+| `npm run test:db` | Run the opt-in database suite |
+| `npm run db:migrate` | Create and apply a migration |
+| `npm run db:deploy` | Apply existing migrations (deployments) |
+| `npm run db:generate` | Generate the Prisma client |
+| `npm run db:seed` | Load demo users and tickets |
+| `npm run db:test:migrate` | Apply migrations to the test database |
+| `npm run db:studio` | Open Prisma Studio |
 
 ## Project structure
 
@@ -98,8 +113,15 @@ default suite needs no database:
 npm test
 ```
 
-Database-backed integration tests only run when `RUN_DB_TESTS=1` is set and a
-PostgreSQL instance is reachable through `DATABASE_URL`.
+Database-backed integration tests are opt-in. They use the separate
+`supportdesk_test` database and only run when `RUN_DB_TESTS=1` is set:
+
+```bash
+npm run db:test:migrate
+RUN_DB_TESTS=1 npm run test:db
+```
+
+On PowerShell, set the flag first: `$env:RUN_DB_TESTS = "1"; npm run test:db`.
 
 ## Notes for Windows contributors
 
