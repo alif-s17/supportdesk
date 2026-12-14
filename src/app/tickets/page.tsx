@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { PriorityBadge, StatusBadge } from "@/components/ticket-badges";
 import { getSessionUser } from "@/lib/guards";
 import { listTickets } from "@/lib/services/tickets";
 
@@ -47,15 +48,26 @@ export default async function TicketsPage() {
       ) : (
         <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {tickets.map((ticket) => (
-            <li key={ticket.id} className="flex flex-col gap-1 px-4 py-3">
-              <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                {ticket.subject}
-              </span>
-              <span className="text-xs uppercase tracking-wide text-zinc-500">
-                {ticket.status.replace("_", " ")} · {ticket.priority}
-                {user.role === "ADMIN" ? ` · ${ticket.customer.email}` : ""}
-                {` · ${ticket.replyCount} repl${ticket.replyCount === 1 ? "y" : "ies"}`}
-              </span>
+            <li key={ticket.id}>
+              <Link
+                href={`/tickets/${ticket.id}`}
+                className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900"
+              >
+                <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                  {ticket.subject}
+                </span>
+                <span className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+                  <StatusBadge status={ticket.status} />
+                  <PriorityBadge priority={ticket.priority} />
+                  {user.role === "ADMIN" ? (
+                    <span>{ticket.customer.email}</span>
+                  ) : null}
+                  <span>
+                    {ticket.replyCount} repl
+                    {ticket.replyCount === 1 ? "y" : "ies"}
+                  </span>
+                </span>
+              </Link>
             </li>
           ))}
         </ul>

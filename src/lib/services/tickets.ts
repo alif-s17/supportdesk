@@ -1,7 +1,12 @@
 import type { Priority, TicketStatus } from "../../generated/prisma/enums";
+import { apiErrors } from "../errors";
 import type { SessionUser } from "../guards";
 import { prisma } from "../prisma";
 import type { CreateTicketInput } from "../validation";
+import { replySelect, toReplySummary, type ReplySummary } from "./replies";
+import { ticketScopeFor } from "./ticket-access";
+
+export { ticketScopeFor } from "./ticket-access";
 
 export type TicketCustomer = {
   id: string;
@@ -18,6 +23,12 @@ export type TicketSummary = {
   updatedAt: Date;
   customer: TicketCustomer;
   replyCount: number;
+};
+
+export type TicketDetail = TicketSummary & {
+  description: string;
+  assignedTo: TicketCustomer | null;
+  replies: ReplySummary[];
 };
 
 const summarySelect = {
@@ -55,14 +66,6 @@ export function toTicketSummary(row: SummaryRow): TicketSummary {
   };
 }
 
-/**
- * Customers only ever see their own tickets; staff see the whole queue.
- * Every read path goes through this function so the scope cannot be forgotten.
- */
-export function ticketScopeFor(user: SessionUser): { customerId?: string } {
-  return user.role === "ADMIN" ? {} : { customerId: user.id };
-}
-
 export async function createTicket(
   customerId: string,
   input: CreateTicketInput,
@@ -89,4 +92,35 @@ export async function listTickets(user: SessionUser): Promise<TicketSummary[]> {
   });
 
   return rows.map(toTicketSummary);
+}
+
+/**
+ * Reads a single ticket within the caller's scope. A customer asking for
+ * somebody else's ticket gets the same 404 as a ticket that does not exist, so
+ * ids cannot be probed.
+ */
+export async function getTicketDetail(
+  user: SessionUser,
+  ticketId: string,
+): Promise<TicketDetail> {
+  const ticket = await prisma.ticket.findFirst({
+    where: { id: ticketId, ...ticketScopeFor(user) },
+    select: {
+      ...summarySelect,
+      description: true,
+      assignedTo: { select: { id: true, name: true, email: true } },
+      replies: { orderBy: { createdAt: "asc" }, select: replySelect },
+    },
+  });
+
+  if (!ticket) {
+    throw apiErrors.notFound("That ticket could not be found.");
+  }
+
+  return {
+    ...toTicketSummary(ticket),
+    description: ticket.description,
+    assignedTo: ticket.assignedTo,
+    replies: ticket.replies.map(toReplySummary),
+  };
 }

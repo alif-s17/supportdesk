@@ -62,3 +62,13 @@ export const createTicketSchema = z.strictObject({
 });
 
 export type CreateTicketInput = z.infer<typeof createTicketSchema>;
+
+export const createReplySchema = z.strictObject({
+  message: z
+    .string()
+    .trim()
+    .min(1, "Write a message before sending.")
+    .max(5000, "Message must be 5000 characters or fewer."),
+});
+
+export type CreateReplyInput = z.infer<typeof createReplySchema>;
