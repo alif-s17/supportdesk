@@ -5,6 +5,12 @@ vi.mock("@/lib/prisma", () => ({
     ticket: {
       create: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+    },
+    user: {
+      findUnique: vi.fn(),
     },
   },
 }));
@@ -13,11 +19,19 @@ import {
   createTicket,
   listTickets,
   ticketScopeFor,
+  updateTicket,
 } from "@/lib/services/tickets";
 import { prisma } from "@/lib/prisma";
 
 const db = prisma as unknown as {
-  ticket: { create: Mock; findMany: Mock };
+  ticket: {
+    create: Mock;
+    findMany: Mock;
+    findFirst: Mock;
+    findUnique: Mock;
+    update: Mock;
+  };
+  user: { findUnique: Mock };
 };
 
 const customerUser = {
@@ -110,5 +124,82 @@ describe("listTickets", () => {
     expect(db.ticket.findMany.mock.calls[0][0]).toMatchObject({
       orderBy: { createdAt: "desc" },
     });
+  });
+});
+
+const detailRow = {
+  ...row,
+  description: "I have tried twice and no email arrives.",
+  assignedTo: null,
+  replies: [],
+};
+
+describe("updateTicket", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db.ticket.findUnique.mockResolvedValue({ id: "ticket_1" });
+    db.ticket.update.mockResolvedValue(row);
+    db.ticket.findFirst.mockResolvedValue(detailRow);
+  });
+
+  it("updates status and priority for staff", async () => {
+    const ticket = await updateTicket(adminUser, "ticket_1", {
+      status: "RESOLVED",
+      priority: "LOW",
+    });
+
+    expect(db.ticket.update).toHaveBeenCalledWith({
+      where: { id: "ticket_1" },
+      data: { status: "RESOLVED", priority: "LOW" },
+    });
+    expect(ticket.id).toBe("ticket_1");
+  });
+
+  it("only writes the fields that were sent", async () => {
+    await updateTicket(adminUser, "ticket_1", { priority: "HIGH" });
+
+    expect(db.ticket.update.mock.calls[0][0]).toEqual({
+      where: { id: "ticket_1" },
+      data: { priority: "HIGH" },
+    });
+  });
+
+  it("refuses to assign a ticket to a customer", async () => {
+    db.user.findUnique.mockResolvedValue({ role: "CUSTOMER" });
+
+    const error = await updateTicket(adminUser, "ticket_1", {
+      assignedToId: "user_customer",
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ status: 400, code: "VALIDATION_ERROR" });
+    expect(db.ticket.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses to assign a ticket to an unknown user", async () => {
+    db.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      updateTicket(adminUser, "ticket_1", { assignedToId: "ghost" }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(db.ticket.update).not.toHaveBeenCalled();
+  });
+
+  it("allows assigning to a support agent", async () => {
+    db.user.findUnique.mockResolvedValue({ role: "ADMIN" });
+
+    await updateTicket(adminUser, "ticket_1", { assignedToId: "user_admin" });
+
+    expect(db.ticket.update.mock.calls[0][0].data).toEqual({
+      assignedToId: "user_admin",
+    });
+  });
+
+  it("404s for an unknown ticket", async () => {
+    db.ticket.findUnique.mockResolvedValue(null);
+
+    await expect(
+      updateTicket(adminUser, "missing", { status: "CLOSED" }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(db.ticket.update).not.toHaveBeenCalled();
   });
 });

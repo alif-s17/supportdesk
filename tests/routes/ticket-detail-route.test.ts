@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/guards", () => ({
   requireUser: vi.fn(),
+  requireAdmin: vi.fn(),
 }));
 
 vi.mock("@/lib/services/tickets", () => ({
   getTicketDetail: vi.fn(),
+  updateTicket: vi.fn(),
 }));
 
 vi.mock("@/lib/services/replies", () => ({
@@ -13,20 +15,22 @@ vi.mock("@/lib/services/replies", () => ({
   listReplies: vi.fn(),
 }));
 
-import { GET as getTicket } from "@/app/api/tickets/[id]/route";
+import { GET as getTicket, PATCH as patchTicket } from "@/app/api/tickets/[id]/route";
 import {
   GET as getReplies,
   POST as postReply,
 } from "@/app/api/tickets/[id]/replies/route";
 import { apiErrors } from "@/lib/errors";
-import { requireUser } from "@/lib/guards";
+import { requireAdmin, requireUser } from "@/lib/guards";
 import { addReply, listReplies } from "@/lib/services/replies";
-import { getTicketDetail } from "@/lib/services/tickets";
+import { getTicketDetail, updateTicket } from "@/lib/services/tickets";
 
 const requireUserMock = requireUser as unknown as ReturnType<typeof vi.fn>;
+const requireAdminMock = requireAdmin as unknown as ReturnType<typeof vi.fn>;
 const getTicketDetailMock = getTicketDetail as unknown as ReturnType<
   typeof vi.fn
 >;
+const updateTicketMock = updateTicket as unknown as ReturnType<typeof vi.fn>;
 const addReplyMock = addReply as unknown as ReturnType<typeof vi.fn>;
 const listRepliesMock = listReplies as unknown as ReturnType<typeof vi.fn>;
 
@@ -196,6 +200,106 @@ describe("POST /api/tickets/:id/replies", () => {
     addReplyMock.mockRejectedValue(apiErrors.notFound());
 
     const response = await postReply(jsonRequest({ message: "Hi" }), context);
+
+    expect(response.status).toBe(404);
+  });
+});
+
+const adminUser = {
+  id: "user_admin",
+  name: "Avery",
+  email: "avery@example.com",
+  role: "ADMIN" as const,
+};
+
+function patchRequest(body: unknown): Request {
+  return new Request("http://localhost/api/tickets/ticket_1", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("PATCH /api/tickets/:id", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("requires a session", async () => {
+    requireAdminMock.mockRejectedValue(apiErrors.unauthenticated());
+
+    const response = await patchTicket(
+      patchRequest({ status: "RESOLVED" }),
+      context,
+    );
+
+    expect(response.status).toBe(401);
+    expect(updateTicketMock).not.toHaveBeenCalled();
+  });
+
+  it("forbids customers", async () => {
+    requireAdminMock.mockRejectedValue(apiErrors.forbidden());
+
+    const response = await patchTicket(
+      patchRequest({ status: "RESOLVED" }),
+      context,
+    );
+
+    expect(response.status).toBe(403);
+    expect(updateTicketMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty body", async () => {
+    requireAdminMock.mockResolvedValue(adminUser);
+
+    const response = await patchTicket(patchRequest({}), context);
+
+    expect(response.status).toBe(400);
+    expect(updateTicketMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown status", async () => {
+    requireAdminMock.mockResolvedValue(adminUser);
+
+    const response = await patchTicket(patchRequest({ status: "NOPE" }), context);
+
+    expect(response.status).toBe(400);
+    expect(updateTicketMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects attempts to change the owner", async () => {
+    requireAdminMock.mockResolvedValue(adminUser);
+
+    const response = await patchTicket(
+      patchRequest({ customerId: "user_customer" }),
+      context,
+    );
+
+    expect(response.status).toBe(400);
+    expect(updateTicketMock).not.toHaveBeenCalled();
+  });
+
+  it("updates the ticket for staff", async () => {
+    requireAdminMock.mockResolvedValue(adminUser);
+    updateTicketMock.mockResolvedValue({ ...ticket, status: "RESOLVED" });
+
+    const response = await patchTicket(
+      patchRequest({ status: "RESOLVED", priority: "LOW" }),
+      context,
+    );
+
+    expect(response.status).toBe(200);
+    expect(updateTicketMock).toHaveBeenCalledWith(adminUser, "ticket_1", {
+      status: "RESOLVED",
+      priority: "LOW",
+    });
+  });
+
+  it("404s for an unknown ticket", async () => {
+    requireAdminMock.mockResolvedValue(adminUser);
+    updateTicketMock.mockRejectedValue(apiErrors.notFound());
+
+    const response = await patchTicket(patchRequest({ status: "CLOSED" }), context);
 
     expect(response.status).toBe(404);
   });

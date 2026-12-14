@@ -4,6 +4,7 @@ import {
   createTicketSchema,
   credentialsSchema,
   registerSchema,
+  updateTicketSchema,
 } from "@/lib/validation";
 
 describe("registerSchema", () => {
@@ -117,5 +118,30 @@ describe("createTicketSchema", () => {
     ["owner supplied by the client", { ...valid, customerId: "someone-else" }],
   ])("rejects %s", (_label, payload) => {
     expect(createTicketSchema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe("updateTicketSchema", () => {
+  it("accepts a partial update", () => {
+    const result = updateTicketSchema.safeParse({ status: "RESOLVED" });
+
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ status: "RESOLVED" });
+  });
+
+  it("accepts unassigning with null", () => {
+    expect(
+      updateTicketSchema.safeParse({ assignedToId: null }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["an empty body", {}],
+    ["an unknown status", { status: "ARCHIVED" }],
+    ["an unknown priority", { priority: "URGENT" }],
+    ["a rewrite of the subject", { subject: "New subject" }],
+    ["a change of owner", { customerId: "someone-else" }],
+  ])("rejects %s", (_label, payload) => {
+    expect(updateTicketSchema.safeParse(payload).success).toBe(false);
   });
 });

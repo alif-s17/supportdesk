@@ -72,3 +72,29 @@ export const createReplySchema = z.strictObject({
 });
 
 export type CreateReplyInput = z.infer<typeof createReplySchema>;
+
+/**
+ * Staff-only update. Every field is optional, but an empty body is a mistake,
+ * and unknown keys (customerId, subject, ...) are rejected so the ticket's
+ * ownership and history cannot be rewritten.
+ */
+export const updateTicketSchema = z
+  .strictObject({
+    status: ticketStatusSchema.optional(),
+    priority: ticketPrioritySchema.optional(),
+    assignedToId: z
+      .string()
+      .trim()
+      .min(1, "Pick an agent to assign, or send null to unassign.")
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (value) =>
+      value.status !== undefined ||
+      value.priority !== undefined ||
+      value.assignedToId !== undefined,
+    { message: "Provide at least one field to update." },
+  );
+
+export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;

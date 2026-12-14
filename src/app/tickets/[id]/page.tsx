@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { PriorityBadge, StatusBadge } from "@/components/ticket-badges";
 import { ReplyForm } from "@/components/reply-form";
+import { TicketAdminControls } from "@/components/ticket-admin-controls";
 import { ApiError } from "@/lib/errors";
 import { getSessionUser } from "@/lib/guards";
 import { getTicketDetail, type TicketDetail } from "@/lib/services/tickets";
@@ -63,6 +64,19 @@ export default async function TicketDetailPage({ params }: PageParams) {
           {ticket.description}
         </p>
       </section>
+
+      {user.role === "ADMIN" ? (
+        <section className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+            Manage ticket
+          </h2>
+          <TicketAdminControls
+            ticketId={ticket.id}
+            status={ticket.status}
+            priority={ticket.priority}
+          />
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">

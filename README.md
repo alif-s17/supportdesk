@@ -31,8 +31,8 @@ with tests and its own commit.
 | Registration, sign-in, roles | ✅ Done |
 | Ticket creation and scoped list | ✅ Done |
 | Ticket details and replies | ✅ Done |
-| Status and priority management | 🚧 Next |
-| Search and filters | ⬜ Planned |
+| Status and priority management | ✅ Done |
+| Search and filters | 🚧 Next |
 | Customer and staff interfaces | ⬜ Planned |
 | Production Docker image and deployment docs | ⬜ Planned |
 

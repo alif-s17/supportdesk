@@ -3,6 +3,7 @@ import { apiErrors } from "../errors";
 import type { SessionUser } from "../guards";
 import { prisma } from "../prisma";
 import type { CreateTicketInput } from "../validation";
+import type { UpdateTicketInput } from "../validation";
 import { replySelect, toReplySummary, type ReplySummary } from "./replies";
 import { ticketScopeFor } from "./ticket-access";
 
@@ -123,4 +124,53 @@ export async function getTicketDetail(
     assignedTo: ticket.assignedTo,
     replies: ticket.replies.map(toReplySummary),
   };
+}
+
+/**
+ * Staff-only mutation. Authorization (role) is enforced by the route; this
+ * function owns the integrity rules: the ticket must exist and, when assigned,
+ * the assignee must be a staff account.
+ */
+export async function updateTicket(
+  user: SessionUser,
+  ticketId: string,
+  input: UpdateTicketInput,
+): Promise<TicketDetail> {
+  const existing = await prisma.ticket.findUnique({
+    where: { id: ticketId },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    throw apiErrors.notFound("That ticket could not be found.");
+  }
+
+  if (typeof input.assignedToId === "string") {
+    const assignee = await prisma.user.findUnique({
+      where: { id: input.assignedToId },
+      select: { role: true },
+    });
+
+    if (!assignee || assignee.role !== "ADMIN") {
+      throw apiErrors.validation([
+        {
+          path: "assignedToId",
+          message: "Tickets can only be assigned to a support agent.",
+        },
+      ]);
+    }
+  }
+
+  await prisma.ticket.update({
+    where: { id: ticketId },
+    data: {
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.priority !== undefined ? { priority: input.priority } : {}),
+      ...(input.assignedToId !== undefined
+        ? { assignedToId: input.assignedToId }
+        : {}),
+    },
+  });
+
+  return getTicketDetail(user, ticketId);
 }
