@@ -28,8 +28,8 @@ with tests and its own commit.
 | --- | --- |
 | Project scaffold, lint, typecheck, tests, CI | ✅ Done |
 | Database schema, migrations, seed data | ✅ Done |
-| Registration, sign-in, roles | 🚧 Next |
-| Ticket creation and scoped list | ⬜ Planned |
+| Registration, sign-in, roles | ✅ Done |
+| Ticket creation and scoped list | 🚧 Next |
 | Ticket details and replies | ⬜ Planned |
 | Status and priority management | ⬜ Planned |
 | Search and filters | ⬜ Planned |
@@ -92,6 +92,7 @@ The seed script creates two demo accounts (both configurable in `.env`):
 | `npm run db:seed` | Load demo users and tickets |
 | `npm run db:test:migrate` | Apply migrations to the test database |
 | `npm run db:studio` | Open Prisma Studio |
+| `npm run smoke:auth` | Exercise the auth flow against a running app |
 
 ## Project structure
 
@@ -122,6 +123,30 @@ RUN_DB_TESTS=1 npm run test:db
 ```
 
 On PowerShell, set the flag first: `$env:RUN_DB_TESTS = "1"; npm run test:db`.
+
+### End-to-end smoke check
+
+With the app running (`npm run dev`) and the database seeded, one command walks
+the real HTTP flow — registration, duplicate handling, sign-in, session contents,
+wrong password, and sign-out:
+
+```bash
+npm run smoke:auth
+```
+
+## Roles and authorization
+
+| Capability | Customer | Admin |
+| --- | --- | --- |
+| Register / sign in / sign out | ✅ | ✅ |
+| Create a ticket | ✅ | — |
+| See their own tickets | ✅ | ✅ (all) |
+| Reply to a ticket | ✅ own | ✅ all |
+| Change status, priority, assignment | ❌ | ✅ |
+
+Authorization is enforced on the server in every route handler. Registration
+always creates a `CUSTOMER`; the seeded admin account is the only way to get
+staff access in Version 1.
 
 ## Notes for Windows contributors
 
