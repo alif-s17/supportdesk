@@ -32,9 +32,10 @@ with tests and its own commit.
 | Ticket creation and scoped list | ✅ Done |
 | Ticket details and replies | ✅ Done |
 | Status and priority management | ✅ Done |
-| Search and filters | 🚧 Next |
-| Customer and staff interfaces | ⬜ Planned |
-| Production Docker image and deployment docs | ⬜ Planned |
+| Search and filters | ✅ Done |
+| Customer and staff interfaces | ✅ Done |
+| Production Docker image | ✅ Done |
+| CI and deployment docs | ✅ Done |
 
 See [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) for the full product
 definition, data model, and API design.
@@ -133,6 +134,36 @@ wrong password, and sign-out:
 ```bash
 npm run smoke:auth
 ```
+
+## Production Docker image
+
+Build the application image:
+
+```bash
+docker build -t supportdesk .
+```
+
+Run it against an already migrated PostgreSQL database:
+
+```bash
+docker run --rm -p 3000:3000 \
+  -e DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE" \
+  -e AUTH_SECRET="replace-with-a-long-random-secret" \
+  supportdesk
+```
+
+For the included local database, keep PostgreSQL running with
+`docker compose up -d`, then migrate and seed it before starting the app.
+
+## Deploying to Vercel
+
+1. Import the GitHub repository in Vercel.
+2. Add `DATABASE_URL` for a hosted PostgreSQL database.
+3. Generate and add a strong `AUTH_SECRET` value.
+4. Optionally set `AUTH_URL` to the public application URL.
+5. Run `npm run db:deploy` against the hosted database.
+6. Run `npm run db:seed` only if demo accounts and tickets are wanted.
+7. Deploy the project.
 
 ## Roles and authorization
 

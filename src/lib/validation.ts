@@ -98,3 +98,30 @@ export const updateTicketSchema = z
   );
 
 export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
+
+export const MAX_PAGE_SIZE = 100;
+export const DEFAULT_PAGE_SIZE = 20;
+
+/**
+ * Query-string filters for the ticket list. Values arrive as strings, so the
+ * numbers are coerced; anything that is not a positive integer is rejected
+ * rather than silently ignored.
+ */
+export const ticketQuerySchema = z.object({
+  q: z.string().trim().max(120, "Search must be 120 characters or fewer.").optional(),
+  status: ticketStatusSchema.optional(),
+  priority: ticketPrioritySchema.optional(),
+  page: z.coerce
+    .number()
+    .int("Page must be a whole number.")
+    .min(1, "Page must be 1 or greater.")
+    .default(1),
+  pageSize: z.coerce
+    .number()
+    .int("Page size must be a whole number.")
+    .min(1, "Page size must be 1 or greater.")
+    .max(MAX_PAGE_SIZE, `Page size must be ${MAX_PAGE_SIZE} or fewer.`)
+    .default(DEFAULT_PAGE_SIZE),
+});
+
+export type TicketQuery = z.infer<typeof ticketQuerySchema>;

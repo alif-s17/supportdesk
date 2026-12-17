@@ -8,15 +8,21 @@ vi.mock("@/lib/prisma", () => ({
       findFirst: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
     },
     user: {
       findUnique: vi.fn(),
     },
+    $transaction: vi.fn((operations: Promise<unknown>[]) =>
+      Promise.all(operations),
+    ),
   },
 }));
 
 import {
+  buildTicketWhere,
   createTicket,
+  defaultTicketFilters,
   listTickets,
   ticketScopeFor,
   updateTicket,
@@ -30,8 +36,10 @@ const db = prisma as unknown as {
     findFirst: Mock;
     findUnique: Mock;
     update: Mock;
+    count: Mock;
   };
   user: { findUnique: Mock };
+  $transaction: Mock;
 };
 
 const customerUser = {
@@ -97,16 +105,18 @@ describe("listTickets", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db.ticket.findMany.mockResolvedValue([row]);
+    db.ticket.count.mockResolvedValue(1);
   });
 
   it("filters a customer's list to their own tickets", async () => {
-    const tickets = await listTickets(customerUser);
+    const result = await listTickets(customerUser);
 
     const args = db.ticket.findMany.mock.calls[0][0] as {
       where: Record<string, unknown>;
     };
     expect(args.where).toEqual({ customerId: "user_customer" });
-    expect(tickets).toHaveLength(1);
+    expect(result.tickets).toHaveLength(1);
+    expect(result.total).toBe(1);
   });
 
   it("returns every ticket to staff", async () => {
@@ -124,6 +134,77 @@ describe("listTickets", () => {
     expect(db.ticket.findMany.mock.calls[0][0]).toMatchObject({
       orderBy: { createdAt: "desc" },
     });
+  });
+
+  it("applies status, priority, and a case-insensitive subject search", async () => {
+    await listTickets(adminUser, {
+      status: "OPEN",
+      priority: "HIGH",
+      q: "password",
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(db.ticket.findMany.mock.calls[0][0].where).toEqual({
+      status: "OPEN",
+      priority: "HIGH",
+      subject: { contains: "password", mode: "insensitive" },
+    });
+  });
+
+  it("combines the caller's scope with the filters", async () => {
+    await listTickets(customerUser, {
+      status: "RESOLVED",
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(db.ticket.findMany.mock.calls[0][0].where).toEqual({
+      customerId: "user_customer",
+      status: "RESOLVED",
+    });
+  });
+
+  it("pages through results", async () => {
+    db.ticket.count.mockResolvedValue(45);
+
+    const result = await listTickets(adminUser, {
+      page: 3,
+      pageSize: 20,
+    });
+
+    expect(db.ticket.findMany.mock.calls[0][0]).toMatchObject({
+      skip: 40,
+      take: 20,
+    });
+    expect(result).toMatchObject({ page: 3, pageSize: 20, total: 45, totalPages: 3 });
+  });
+
+  it("reports at least one page when there are no results", async () => {
+    db.ticket.findMany.mockResolvedValue([]);
+    db.ticket.count.mockResolvedValue(0);
+
+    const result = await listTickets(adminUser);
+
+    expect(result).toMatchObject({ total: 0, totalPages: 1, tickets: [] });
+  });
+
+  it("counts with the same filters as the page", async () => {
+    await listTickets(adminUser, {
+      status: "OPEN",
+      page: 1,
+      pageSize: 5,
+    });
+
+    expect(db.ticket.count.mock.calls[0][0]).toMatchObject({
+      where: { status: "OPEN" },
+    });
+  });
+});
+
+describe("buildTicketWhere", () => {
+  it("adds no constraints for the defaults", () => {
+    expect(buildTicketWhere(adminUser, defaultTicketFilters)).toEqual({});
   });
 });
 

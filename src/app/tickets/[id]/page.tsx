@@ -8,6 +8,7 @@ import { TicketAdminControls } from "@/components/ticket-admin-controls";
 import { ApiError } from "@/lib/errors";
 import { getSessionUser } from "@/lib/guards";
 import { getTicketDetail, type TicketDetail } from "@/lib/services/tickets";
+import { listSupportAgents } from "@/lib/services/users";
 
 export const metadata: Metadata = {
   title: "Ticket",
@@ -33,6 +34,8 @@ export default async function TicketDetailPage({ params }: PageParams) {
     }
     throw error;
   }
+
+  const agents = user.role === "ADMIN" ? await listSupportAgents() : [];
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-12">
@@ -74,6 +77,8 @@ export default async function TicketDetailPage({ params }: PageParams) {
             ticketId={ticket.id}
             status={ticket.status}
             priority={ticket.priority}
+            assignedToId={ticket.assignedTo?.id ?? null}
+            agents={agents}
           />
         </section>
       ) : null}

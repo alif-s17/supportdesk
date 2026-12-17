@@ -22,6 +22,12 @@ export type AuthenticatedUser = PublicUser & {
   passwordHash: string;
 };
 
+export type SupportAgent = {
+  id: string;
+  name: string;
+  email: string;
+};
+
 export function hashPassword(password: string): Promise<string> {
   return hash(password, BCRYPT_COST);
 }
@@ -65,6 +71,16 @@ export async function registerCustomer(
     email: user.email,
     role: user.role,
   };
+}
+
+export async function listSupportAgents(): Promise<SupportAgent[]> {
+  const users = await prisma.user.findMany({
+    where: { role: "ADMIN" },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true },
+  });
+
+  return users;
 }
 
 export async function verifyCredentials(

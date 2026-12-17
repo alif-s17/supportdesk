@@ -68,7 +68,7 @@ describe("GET /api/tickets", () => {
   it("requires a session", async () => {
     requireUserMock.mockRejectedValue(apiErrors.unauthenticated());
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/tickets"));
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toMatchObject({
@@ -79,13 +79,92 @@ describe("GET /api/tickets", () => {
 
   it("returns the tickets visible to the caller", async () => {
     requireUserMock.mockResolvedValue(customerUser);
-    listTicketsMock.mockResolvedValue([ticket]);
+    listTicketsMock.mockResolvedValue({
+      tickets: [ticket],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    });
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/tickets"));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ tickets: [serialisedTicket] });
-    expect(listTicketsMock).toHaveBeenCalledWith(customerUser);
+    await expect(response.json()).resolves.toEqual({
+      tickets: [serialisedTicket],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    });
+    expect(listTicketsMock).toHaveBeenCalledWith(
+      customerUser,
+      expect.objectContaining({ page: 1, pageSize: 20 }),
+    );
+  });
+
+  it("passes validated filters to the service", async () => {
+    requireUserMock.mockResolvedValue(adminUser);
+    listTicketsMock.mockResolvedValue({
+      tickets: [],
+      page: 2,
+      pageSize: 5,
+      total: 0,
+      totalPages: 1,
+    });
+
+    const response = await GET(
+      new Request(
+        "http://localhost/api/tickets?status=OPEN&priority=HIGH&q=reset&page=2&pageSize=5",
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(listTicketsMock).toHaveBeenCalledWith(adminUser, {
+      status: "OPEN",
+      priority: "HIGH",
+      q: "reset",
+      page: 2,
+      pageSize: 5,
+    });
+  });
+
+  it("ignores blank filters", async () => {
+    requireUserMock.mockResolvedValue(adminUser);
+    listTicketsMock.mockResolvedValue({
+      tickets: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+      totalPages: 1,
+    });
+
+    await GET(new Request("http://localhost/api/tickets?status=&q=%20"));
+
+    expect(listTicketsMock).toHaveBeenCalledWith(adminUser, {
+      page: 1,
+      pageSize: 20,
+    });
+  });
+
+  it.each([
+    ["unknown status", "status=NOPE"],
+    ["unknown priority", "priority=URGENT"],
+    ["page below 1", "page=0"],
+    ["non-numeric page", "page=abc"],
+    ["page size above the cap", "pageSize=500"],
+  ])("rejects %s with 400", async (_label, query) => {
+    requireUserMock.mockResolvedValue(adminUser);
+
+    const response = await GET(
+      new Request(`http://localhost/api/tickets?${query}`),
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+    expect(listTicketsMock).not.toHaveBeenCalled();
   });
 });
 

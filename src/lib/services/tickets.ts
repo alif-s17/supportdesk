@@ -2,7 +2,11 @@ import type { Priority, TicketStatus } from "../../generated/prisma/enums";
 import { apiErrors } from "../errors";
 import type { SessionUser } from "../guards";
 import { prisma } from "../prisma";
-import type { CreateTicketInput } from "../validation";
+import {
+  DEFAULT_PAGE_SIZE,
+  type CreateTicketInput,
+  type TicketQuery,
+} from "../validation";
 import type { UpdateTicketInput } from "../validation";
 import { replySelect, toReplySummary, type ReplySummary } from "./replies";
 import { ticketScopeFor } from "./ticket-access";
@@ -85,14 +89,64 @@ export async function createTicket(
   return toTicketSummary(ticket);
 }
 
-export async function listTickets(user: SessionUser): Promise<TicketSummary[]> {
-  const rows = await prisma.ticket.findMany({
-    where: ticketScopeFor(user),
-    orderBy: { createdAt: "desc" },
-    select: summarySelect,
-  });
+export type TicketFilters = Pick<TicketQuery, "q" | "status" | "priority"> & {
+  page: number;
+  pageSize: number;
+};
 
-  return rows.map(toTicketSummary);
+export type TicketListResult = {
+  tickets: TicketSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export const defaultTicketFilters: TicketFilters = {
+  page: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+};
+
+/** Builds the `where` clause from the caller's scope plus the active filters. */
+export function buildTicketWhere(
+  user: SessionUser,
+  filters: TicketFilters,
+): Record<string, unknown> {
+  return {
+    ...ticketScopeFor(user),
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.priority ? { priority: filters.priority } : {}),
+    ...(filters.q
+      ? { subject: { contains: filters.q, mode: "insensitive" } }
+      : {}),
+  };
+}
+
+export async function listTickets(
+  user: SessionUser,
+  filters: TicketFilters = defaultTicketFilters,
+): Promise<TicketListResult> {
+  const where = buildTicketWhere(user, filters);
+  const skip = (filters.page - 1) * filters.pageSize;
+
+  const [rows, total] = await prisma.$transaction([
+    prisma.ticket.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: filters.pageSize,
+      select: summarySelect,
+    }),
+    prisma.ticket.count({ where }),
+  ]);
+
+  return {
+    tickets: rows.map(toTicketSummary),
+    page: filters.page,
+    pageSize: filters.pageSize,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / filters.pageSize)),
+  };
 }
 
 /**

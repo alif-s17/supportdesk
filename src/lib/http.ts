@@ -32,3 +32,30 @@ export async function parseJsonBody<Schema extends z.ZodType>(
 
   return result.data;
 }
+
+/**
+ * Reads the named query-string keys, skipping blanks, and validates them.
+ * Blank filters mean "no filter" rather than "empty value".
+ */
+export function parseQuery<Schema extends z.ZodType>(
+  searchParams: URLSearchParams,
+  schema: Schema,
+  keys: readonly string[],
+): z.infer<Schema> {
+  const raw: Record<string, string> = {};
+
+  for (const key of keys) {
+    const value = searchParams.get(key);
+    if (value !== null && value.trim() !== "") {
+      raw[key] = value.trim();
+    }
+  }
+
+  const result = schema.safeParse(raw);
+
+  if (!result.success) {
+    throw apiErrors.validation(formatZodIssues(result.error));
+  }
+
+  return result.data;
+}

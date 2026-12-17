@@ -16,19 +16,29 @@ export function TicketAdminControls({
   ticketId,
   status,
   priority,
+  assignedToId,
+  agents,
 }: {
   ticketId: string;
   status: TicketStatus;
   priority: Priority;
+  assignedToId: string | null;
+  agents: Array<{ id: string; name: string; email: string }>;
 }) {
   const router = useRouter();
   const [nextStatus, setNextStatus] = useState<TicketStatus>(status);
   const [nextPriority, setNextPriority] = useState<Priority>(priority);
+  const [nextAssignedToId, setNextAssignedToId] = useState<string>(
+    assignedToId ?? "",
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const unchanged = nextStatus === status && nextPriority === priority;
+  const unchanged =
+    nextStatus === status &&
+    nextPriority === priority &&
+    (nextAssignedToId || null) === assignedToId;
 
   async function handleSubmit() {
     setPending(true);
@@ -38,7 +48,11 @@ export function TicketAdminControls({
     const response = await fetch(`/api/tickets/${ticketId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus, priority: nextPriority }),
+      body: JSON.stringify({
+        status: nextStatus,
+        priority: nextPriority,
+        assignedToId: nextAssignedToId || null,
+      }),
     });
 
     setPending(false);
@@ -87,6 +101,22 @@ export function TicketAdminControls({
             {priorities.map((value) => (
               <option key={value} value={value}>
                 {priorityLabels[value]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-zinc-500">
+          Assigned to
+          <select
+            value={nextAssignedToId}
+            onChange={(event) => setNextAssignedToId(event.target.value)}
+            className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+          >
+            <option value="">Unassigned</option>
+            {agents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {agent.name} ({agent.email})
               </option>
             ))}
           </select>

@@ -3,21 +3,54 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { PriorityBadge, StatusBadge } from "@/components/ticket-badges";
+import { TicketFilters } from "@/components/ticket-filters";
 import { getSessionUser } from "@/lib/guards";
 import { listTickets } from "@/lib/services/tickets";
+import { ticketQuerySchema } from "@/lib/validation";
 
 export const metadata: Metadata = {
   title: "Tickets",
 };
 
-export default async function TicketsPage() {
+type PageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+function firstValue(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+  return value;
+}
+
+export default async function TicketsPage({ searchParams }: PageProps) {
   const user = await getSessionUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const tickets = await listTickets(user);
+  const params = await searchParams;
+  const parsed = ticketQuerySchema.safeParse({
+    q: firstValue(params.q) ?? undefined,
+    status: firstValue(params.status) ?? undefined,
+    priority: firstValue(params.priority) ?? undefined,
+    page: firstValue(params.page) ?? undefined,
+    pageSize: firstValue(params.pageSize) ?? undefined,
+  });
+  const filters = parsed.success ? parsed.data : ticketQuerySchema.parse({});
+
+  const result = await listTickets(user, filters);
+  const { tickets } = result;
+
+  const pageParam = (page: number): string => {
+    const next = new URLSearchParams();
+    if (filters.q) next.set("q", filters.q);
+    if (filters.status) next.set("status", filters.status);
+    if (filters.priority) next.set("priority", filters.priority);
+    next.set("page", String(page));
+    return `/tickets?${next.toString()}`;
+  };
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-12">
@@ -27,7 +60,10 @@ export default async function TicketsPage() {
             {user.role === "ADMIN" ? "Ticket queue" : "Your tickets"}
           </h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {tickets.length} ticket{tickets.length === 1 ? "" : "s"}
+            {result.total} ticket{result.total === 1 ? "" : "s"}
+            {result.totalPages > 1
+              ? ` · page ${result.page} of ${result.totalPages}`
+              : ""}
           </p>
         </div>
 
@@ -40,6 +76,12 @@ export default async function TicketsPage() {
           </Link>
         ) : null}
       </div>
+
+      <TicketFilters
+        q={filters.q ?? ""}
+        status={filters.status ?? ""}
+        priority={filters.priority ?? ""}
+      />
 
       {tickets.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-10 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
@@ -72,6 +114,28 @@ export default async function TicketsPage() {
           ))}
         </ul>
       )}
+
+      {result.totalPages > 1 ? (
+        <nav className="flex items-center justify-between text-sm">
+          <span className="text-zinc-500">
+            Showing {(result.page - 1) * result.pageSize + 1}–
+            {Math.min(result.page * result.pageSize, result.total)} of{" "}
+            {result.total}
+          </span>
+          <div className="flex gap-3">
+            {result.page > 1 ? (
+              <Link className="underline" href={pageParam(result.page - 1)}>
+                Previous
+              </Link>
+            ) : null}
+            {result.page < result.totalPages ? (
+              <Link className="underline" href={pageParam(result.page + 1)}>
+                Next
+              </Link>
+            ) : null}
+          </div>
+        </nav>
+      ) : null}
     </main>
   );
 }

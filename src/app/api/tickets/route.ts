@@ -1,15 +1,22 @@
 import { apiErrors, errorResponse } from "@/lib/errors";
 import { requireUser } from "@/lib/guards";
-import { parseJsonBody } from "@/lib/http";
+import { parseJsonBody, parseQuery } from "@/lib/http";
 import { createTicket, listTickets } from "@/lib/services/tickets";
-import { createTicketSchema } from "@/lib/validation";
+import { createTicketSchema, ticketQuerySchema } from "@/lib/validation";
 
-export async function GET(): Promise<Response> {
+const queryKeys = ["q", "status", "priority", "page", "pageSize"] as const;
+
+export async function GET(request: Request): Promise<Response> {
   try {
     const user = await requireUser();
-    const tickets = await listTickets(user);
+    const filters = parseQuery(
+      new URL(request.url).searchParams,
+      ticketQuerySchema,
+      queryKeys,
+    );
+    const result = await listTickets(user, filters);
 
-    return Response.json({ tickets });
+    return Response.json(result);
   } catch (error) {
     return errorResponse(error);
   }
