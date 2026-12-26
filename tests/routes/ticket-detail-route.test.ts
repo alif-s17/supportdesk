@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/guards", () => ({
   requireUser: vi.fn(),
-  requireAdmin: vi.fn(),
+  requireStaff: vi.fn(),
 }));
 
 vi.mock("@/lib/services/tickets", () => ({
@@ -21,12 +21,12 @@ import {
   POST as postReply,
 } from "@/app/api/tickets/[id]/replies/route";
 import { apiErrors } from "@/lib/errors";
-import { requireAdmin, requireUser } from "@/lib/guards";
+import { requireStaff, requireUser } from "@/lib/guards";
 import { addReply, listReplies } from "@/lib/services/replies";
 import { getTicketDetail, updateTicket } from "@/lib/services/tickets";
 
 const requireUserMock = requireUser as unknown as ReturnType<typeof vi.fn>;
-const requireAdminMock = requireAdmin as unknown as ReturnType<typeof vi.fn>;
+const requireStaffMock = requireStaff as unknown as ReturnType<typeof vi.fn>;
 const getTicketDetailMock = getTicketDetail as unknown as ReturnType<
   typeof vi.fn
 >;
@@ -226,7 +226,7 @@ describe("PATCH /api/tickets/:id", () => {
   });
 
   it("requires a session", async () => {
-    requireAdminMock.mockRejectedValue(apiErrors.unauthenticated());
+    requireStaffMock.mockRejectedValue(apiErrors.unauthenticated());
 
     const response = await patchTicket(
       patchRequest({ status: "RESOLVED" }),
@@ -238,7 +238,7 @@ describe("PATCH /api/tickets/:id", () => {
   });
 
   it("forbids customers", async () => {
-    requireAdminMock.mockRejectedValue(apiErrors.forbidden());
+    requireStaffMock.mockRejectedValue(apiErrors.forbidden());
 
     const response = await patchTicket(
       patchRequest({ status: "RESOLVED" }),
@@ -250,7 +250,7 @@ describe("PATCH /api/tickets/:id", () => {
   });
 
   it("rejects an empty body", async () => {
-    requireAdminMock.mockResolvedValue(adminUser);
+    requireStaffMock.mockResolvedValue(adminUser);
 
     const response = await patchTicket(patchRequest({}), context);
 
@@ -259,7 +259,7 @@ describe("PATCH /api/tickets/:id", () => {
   });
 
   it("rejects an unknown status", async () => {
-    requireAdminMock.mockResolvedValue(adminUser);
+    requireStaffMock.mockResolvedValue(adminUser);
 
     const response = await patchTicket(patchRequest({ status: "NOPE" }), context);
 
@@ -268,7 +268,7 @@ describe("PATCH /api/tickets/:id", () => {
   });
 
   it("rejects attempts to change the owner", async () => {
-    requireAdminMock.mockResolvedValue(adminUser);
+    requireStaffMock.mockResolvedValue(adminUser);
 
     const response = await patchTicket(
       patchRequest({ customerId: "user_customer" }),
@@ -280,7 +280,7 @@ describe("PATCH /api/tickets/:id", () => {
   });
 
   it("updates the ticket for staff", async () => {
-    requireAdminMock.mockResolvedValue(adminUser);
+    requireStaffMock.mockResolvedValue(adminUser);
     updateTicketMock.mockResolvedValue({ ...ticket, status: "RESOLVED" });
 
     const response = await patchTicket(
@@ -296,7 +296,7 @@ describe("PATCH /api/tickets/:id", () => {
   });
 
   it("404s for an unknown ticket", async () => {
-    requireAdminMock.mockResolvedValue(adminUser);
+    requireStaffMock.mockResolvedValue(adminUser);
     updateTicketMock.mockRejectedValue(apiErrors.notFound());
 
     const response = await patchTicket(patchRequest({ status: "CLOSED" }), context);

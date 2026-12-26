@@ -11,6 +11,12 @@ The first version will focus on the essential features of a real web
 application. It should be small enough to build as a learning project
 while demonstrating a complete frontend-to-backend workflow.
 
+## Current status
+
+The MVP and Phase 1 human-operated ticket workflow are implemented. See
+[supdesk_phase_1.md](supdesk_phase_1.md) for Phase 1 scope and its completion
+checklist. AI-assisted features remain future work.
+
 ## 2. Project Goals
 
 -   Build and deploy a complete full-stack web application.
@@ -30,16 +36,14 @@ while demonstrating a complete frontend-to-backend workflow.
 -   Add replies to their tickets.
 -   Track ticket status.
 
-### Support Agent / Admin
+### Support Agent
+-   View and manage tickets assigned to them.
+-   Reply publicly and add private staff notes.
+-   Update permitted ticket fields and follow ticket activity.
 
--   View all support tickets.
--   Open ticket details and read the conversation.
--   Reply to customers.
--   Change ticket status and priority.
--   Filter and search tickets.
-
-For the MVP, the `ADMIN` role can represent both support agents and
-administrators. More granular staff permissions can be added later.
+### Admin
+-   View and manage all tickets, including assignment and reassignment.
+-   Manage staff roles, categories, tags, and SLA targets.
 
 ## 4. MVP Features
 
@@ -73,14 +77,21 @@ administrators. More granular staff permissions can be added later.
                                       priority; search by subject
   -----------------------------------------------------------------------
 
-### Out of Scope for Version 1
+### Phase 1 additions
 
-To keep the first version achievable, do not include: - Live chat or
-WebSockets. - Email notifications. - File attachments. - AI-generated
-replies or automatic ticket classification. - Payment or subscription
-features. - Complex analytics and reporting.
+-   Separate `CUSTOMER`, `AGENT`, and `ADMIN` permissions enforced on the
+    server.
+-   Assignment, categories, tags, validated status transitions, and
+    staff-only notes.
+-   Ticket audit history, in-app notifications, and configurable
+    first-response and resolution targets.
+-   A staff queue with pagination, search, filters, and workload summaries.
 
-These can be considered after the core application works reliably.
+### Out of Scope for Phase 1
+
+Live chat or WebSockets, email notifications, file attachments,
+AI-generated replies or automatic ticket classification, payment features,
+and advanced analytics can be considered in later phases.
 
 ## 5. Recommended Tech Stack
 
@@ -144,7 +155,7 @@ The first database version can use three main models:
 -   `name`
 -   `email` (unique)
 -   `passwordHash` (only if using credentials-based authentication)
--   `role` (`CUSTOMER` or `ADMIN`)
+-   `role` (`CUSTOMER`, `AGENT`, or `ADMIN`)
 -   `createdAt`
 -   `updatedAt`
 
@@ -175,6 +186,9 @@ The first database version can use three main models:
 -   One ticket can have many replies.
 -   One user can write many replies.
 -   A ticket can optionally be assigned to a support agent.
+-   Categories and tags organize tickets.
+-   Private notes and audit events are separate from customer-visible replies.
+-   Notifications belong to users; SLA policies define ticket deadlines.
 
 ## 7. Basic Application Flow
 
@@ -195,6 +209,10 @@ The first database version can use three main models:
   `PATCH`   `/api/tickets/:id`           Update permitted ticket fields
   `GET`     `/api/tickets/:id/replies`   List ticket replies
   `POST`    `/api/tickets/:id/replies`   Add a reply
+  `GET`     `/api/tickets/:id/notes`     List staff-only notes
+  `POST`    `/api/tickets/:id/notes`     Add a staff-only note
+  `GET`     `/api/tickets/:id/activity`  List staff-visible ticket activity
+  `GET`     `/api/notifications`         List the current user's notifications
 
 All endpoints must verify the user's session and permissions on the
 server. Hiding a button in the frontend is not authorization.
@@ -235,12 +253,10 @@ authorization over visual polish.
 
 ## 11. Future Improvements
 
-After the MVP is stable, possible extensions include: - Email
-notifications when a ticket receives a reply or changes status. - File
-attachments. - Ticket assignment and staff-specific roles. - Dashboard
-analytics and response-time metrics. - AI-based ticket categorization. -
-AI-generated reply suggestions with human approval. - Knowledge-base
-search and suggested help articles.
+After Phase 1, possible extensions include email notifications, file
+attachments, advanced analytics, AI-based ticket categorization,
+AI-generated reply suggestions with human approval, and knowledge-base
+search with suggested help articles.
 
 ## 12. Definition of Done
 

@@ -1,5 +1,5 @@
 import { errorResponse } from "@/lib/errors";
-import { requireAdmin, requireUser } from "@/lib/guards";
+import { requireStaff, requireUser } from "@/lib/guards";
 import { parseJsonBody } from "@/lib/http";
 import { getTicketDetail, updateTicket } from "@/lib/services/tickets";
 import { updateTicketSchema } from "@/lib/validation";
@@ -26,7 +26,7 @@ export async function PATCH(
   { params }: RouteParams,
 ): Promise<Response> {
   try {
-    const user = await requireAdmin();
+    const user = await requireStaff();
     const { id } = await params;
     const input = await parseJsonBody(request, updateTicketSchema);
     const ticket = await updateTicket(user, id, input);

@@ -16,6 +16,7 @@ datasource db {
 
 enum Role {
   CUSTOMER
+  AGENT
   ADMIN
 }
 
@@ -32,6 +33,66 @@ enum Priority {
   HIGH
 }
 
+enum TicketEventType {
+  CREATED
+  STATUS_CHANGED
+  PRIORITY_CHANGED
+  ASSIGNMENT_CHANGED
+  CATEGORY_CHANGED
+  TAGS_CHANGED
+  REPLY_ADDED
+  NOTE_ADDED
+}
+
+enum NotificationType {
+  NEW_REPLY
+  ASSIGNED
+  STATUS_CHANGED
+}
+
+enum AiExecutionStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum AiSuggestionStatus {
+  PENDING
+  APPLIED
+  REJECTED
+}
+
+enum AiFeedbackAction {
+  ACCEPTED
+  EDITED
+  REJECTED
+}
+
+enum KnowledgeArticleStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum AiToolCallStatus {
+  SUCCEEDED
+  FAILED
+  DENIED
+  PENDING_CONFIRMATION
+}
+
+enum AiEvaluationStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -41,9 +102,19 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  tickets  Ticket[]      @relation("CustomerTickets")
-  assigned Ticket[]      @relation("AssignedTickets")
-  replies  TicketReply[]
+  tickets        Ticket[]       @relation("CustomerTickets")
+  assigned       Ticket[]       @relation("AssignedTickets")
+  replies        TicketReply[]
+  notes          TicketNote[]
+  events         TicketEvent[]  @relation("TicketEventActor")
+  notifications Notification[]
+  aiExecutions   AiExecution[]
+  aiSuggestions  AiSuggestion[] @relation("SuggestionRequestedBy")
+  aiSuggestionDecisions AiSuggestion[] @relation("SuggestionDecidedBy")
+  aiFeedback     AiFeedback[]
+  knowledgeArticles KnowledgeArticle[] @relation("ArticleAuthor")
+  aiConversations AiConversation[]
+  aiToolCalls     AiToolCall[]
 
   @@index([role])
 }
@@ -56,17 +127,33 @@ model Ticket {
   priority    Priority     @default(MEDIUM)
   customerId  String
   assignedToId String?
+  categoryId  String?
+  firstResponseDueAt DateTime?
+  resolutionDueAt DateTime?
+  firstResponseAt DateTime?
+  resolvedAt DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
   customer   User          @relation("CustomerTickets", fields: [customerId], references: [id], onDelete: Cascade)
   assignedTo User?         @relation("AssignedTickets", fields: [assignedToId], references: [id], onDelete: SetNull)
+  category   Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   replies    TicketReply[]
+  notes      TicketNote[]
+  events     TicketEvent[]
+  tags       TicketTag[]
+  notifications Notification[]
+  aiExecutions AiExecution[]
+  aiSuggestions AiSuggestion[]
 
   @@index([customerId])
+  @@index([assignedToId, status])
+  @@index([categoryId])
   @@index([status])
   @@index([priority])
   @@index([createdAt])
+  @@index([firstResponseDueAt])
+  @@index([resolutionDueAt])
   @@index([status, priority])
 }
 
@@ -81,4 +168,264 @@ model TicketReply {
   author User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   @@index([ticketId, createdAt])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tickets Ticket[]
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  tickets TicketTag[]
+}
+
+model TicketTag {
+  ticketId String
+  tagId    String
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([ticketId, tagId])
+  @@index([tagId])
+}
+
+model TicketNote {
+  id        String   @id @default(cuid())
+  ticketId  String
+  authorId  String
+  message   String
+  createdAt DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+}
+
+model TicketEvent {
+  id        String          @id @default(cuid())
+  ticketId  String
+  actorId   String?
+  type      TicketEventType
+  details   Json
+  createdAt DateTime        @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actor  User?  @relation("TicketEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  ticketId  String?
+  type      NotificationType
+  message   String
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket Ticket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model SlaPolicy {
+  id                 String   @id @default("default")
+  firstResponseHours Int      @default(4)
+  resolutionHours    Int      @default(48)
+  updatedAt          DateTime @updatedAt
+}
+
+model AiExecution {
+  id            String            @id @default(cuid())
+  actorId       String?
+  ticketId      String?
+  provider      String
+  model         String
+  workflow      String
+  promptVersion String
+  status        AiExecutionStatus @default(PENDING)
+  inputTokens   Int?
+  outputTokens  Int?
+  durationMs    Int?
+  errorCategory String?
+  startedAt     DateTime          @default(now())
+  completedAt   DateTime?
+
+  actor      User?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  ticket     Ticket?       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  suggestion AiSuggestion?
+
+  @@index([workflow, startedAt])
+  @@index([status, startedAt])
+  @@index([actorId, startedAt])
+  @@index([ticketId, startedAt])
+}
+
+/**
+ * One AI-generated suggestion for staff review. The model output is stored
+ * as validated JSON in `payload`; nothing touches ticket fields until a
+ * staff member explicitly accepts it (see AiFeedback).
+ */
+model AiSuggestion {
+  id            String             @id @default(cuid())
+  ticketId      String
+  executionId   String?            @unique
+  workflow      String
+  promptVersion String
+  provider      String
+  model         String
+  status        AiSuggestionStatus @default(PENDING)
+  payload       Json
+  requestedById String
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  ticket      Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  execution   AiExecution? @relation(fields: [executionId], references: [id], onDelete: SetNull)
+  requestedBy User         @relation("SuggestionRequestedBy", fields: [requestedById], references: [id], onDelete: Cascade)
+  decidedBy   User?        @relation("SuggestionDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  feedback    AiFeedback?
+
+  @@index([ticketId, createdAt])
+  @@index([status, createdAt])
+}
+
+/**
+ * Approved support content for RAG. Only PUBLISHED articles are chunked,
+ * embedded, and retrievable; `version` increments on every content/status
+ * change so chunks can be traced to the article revision they came from.
+ */
+model KnowledgeArticle {
+  id        String                 @id @default(cuid())
+  slug      String                 @unique
+  title     String
+  content   String
+  status    KnowledgeArticleStatus @default(DRAFT)
+  version   Int                    @default(1)
+  authorId  String
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+
+  author User           @relation("ArticleAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  chunks ArticleChunk[]
+
+  @@index([status, updatedAt])
+}
+
+/**
+ * One retrievable slice of an article. The embedding column is pgvector
+ * (768 dimensions, see EMBEDDING_DIMENSIONS in src/lib/ai/embeddings.ts);
+ * `heading` records the section the chunk came from.
+ */
+model ArticleChunk {
+  id        String                       @id @default(cuid())
+  articleId String
+  chunkIndex Int
+  heading   String?
+  content   String
+  embedding Unsupported("vector(768)")
+  createdAt DateTime                     @default(now())
+
+  article KnowledgeArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, chunkIndex])
+  @@index([articleId])
+}
+
+/** One customer/staff conversation with the Phase 4 tool-using agent. */
+model AiConversation {
+  id           String   @id @default(cuid())
+  userId       String
+  pendingTool  Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiMessage[]
+  toolCalls AiToolCall[]
+
+  @@index([userId, updatedAt])
+}
+
+model AiMessage {
+  id             String        @id @default(cuid())
+  conversationId String
+  role           AiMessageRole
+  content        String
+  createdAt      DateTime      @default(now())
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+/** Audit trail for every agent tool attempt, including denied ones. */
+model AiToolCall {
+  id             String           @id @default(cuid())
+  conversationId String?
+  executionId    String?
+  actorId        String
+  toolName       String
+  arguments      Json
+  status         AiToolCallStatus
+  durationMs     Int?
+  createdAt      DateTime         @default(now())
+
+  conversation AiConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actor        User            @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([actorId, createdAt])
+  @@index([toolName, status, createdAt])
+}
+
+/**
+ * One recorded evaluation run: dataset + config versions and the measured
+ * metrics, so configurations can be compared honestly over time (Phase 5).
+ */
+model AiEvaluationRun {
+  id            String             @id @default(cuid())
+  dataset       String
+  workflow      String
+  provider      String
+  model         String
+  promptVersion String
+  config        Json
+  metrics       Json?
+  status        AiEvaluationStatus @default(RUNNING)
+  startedAt     DateTime           @default(now())
+  completedAt   DateTime?
+
+  @@index([workflow, startedAt])
+}
+
+/** The staff decision on a suggestion, kept as the Phase 1 evaluation signal. */
+model AiFeedback {
+  id            String           @id @default(cuid())
+  suggestionId  String           @unique
+  ticketId      String
+  actorId       String
+  action        AiFeedbackAction
+  finalPayload  Json?
+  note          String?
+  createdAt     DateTime         @default(now())
+
+  suggestion AiSuggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  actor      User         @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@index([action, createdAt])
 }

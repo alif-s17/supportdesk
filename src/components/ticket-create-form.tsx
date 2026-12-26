@@ -3,7 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-export function TicketCreateForm() {
+type Option = { id: string; name: string };
+
+export function TicketCreateForm({
+  categories,
+  tags,
+}: {
+  categories: Option[];
+  tags: Option[];
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -14,29 +22,39 @@ export function TicketCreateForm() {
     setError(null);
 
     const formData = new FormData(event.currentTarget);
-    const response = await fetch("/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject: String(formData.get("subject") ?? ""),
-        description: String(formData.get("description") ?? ""),
-        priority: String(formData.get("priority") ?? "MEDIUM"),
-      }),
-    });
+    try {
+      const response = await fetch("/api/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: String(formData.get("subject") ?? ""),
+          description: String(formData.get("description") ?? ""),
+          priority: String(formData.get("priority") ?? "MEDIUM"),
+          categoryId: String(formData.get("categoryId") ?? "") || null,
+          tagIds: formData.getAll("tagIds").map(String),
+        }),
+      });
 
-    setPending(false);
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as
+          | { error?: { message?: string } }
+          | null;
+        setError(body?.error?.message ?? "Could not create the ticket.");
+        return;
+      }
 
-    if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as
-        | { error?: { message?: string } }
-        | null;
-      setError(body?.error?.message ?? "Could not create the ticket.");
-      return;
+      const body = (await response.json()) as { ticket: { id: string } };
+      router.push(`/tickets/${body.ticket.id}`);
+      router.refresh();
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not connect to SupportDesk.",
+      );
+    } finally {
+      setPending(false);
     }
-
-    const body = (await response.json()) as { ticket: { id: string } };
-    router.push(`/tickets/${body.ticket.id}`);
-    router.refresh();
   }
 
   return (
@@ -55,6 +73,20 @@ export function TicketCreateForm() {
       </label>
 
       <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+        Category
+        <select
+          name="categoryId"
+          defaultValue=""
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        >
+          <option value="">Choose a category (optional)</option>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>{category.name}</option>
+          ))}
+        </select>
+      </label>
+
+      <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
         Description
         <textarea
           name="description"
@@ -66,6 +98,22 @@ export function TicketCreateForm() {
           className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm leading-6 text-zinc-900 outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-300"
         />
       </label>
+
+      {tags.length ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+            Helpful tags <span className="font-normal text-zinc-500">(optional)</span>
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {tags.map((tag) => (
+              <label key={tag.id} className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 hover:border-indigo-300">
+                <input type="checkbox" name="tagIds" value={tag.id} className="accent-indigo-600" />
+                {tag.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
 
       <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
         Priority

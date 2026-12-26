@@ -36,8 +36,13 @@ const detailRow = {
   priority: "HIGH" as const,
   createdAt: new Date("2026-01-01T10:00:00Z"),
   updatedAt: new Date("2026-01-02T10:00:00Z"),
+  firstResponseDueAt: null,
+  resolutionDueAt: null,
+  firstResponseAt: null,
   customer: { id: "user_customer", name: "Casey", email: "casey@example.com" },
   assignedTo: null,
+  category: null,
+  tags: [],
   _count: { replies: 1 },
   replies: [
     {

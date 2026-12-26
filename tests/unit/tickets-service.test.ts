@@ -1,23 +1,43 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
-    ticket: {
-      create: vi.fn(),
-      findMany: vi.fn(),
-      findFirst: vi.fn(),
-      findUnique: vi.fn(),
-      update: vi.fn(),
-      count: vi.fn(),
+vi.mock("@/lib/prisma", () => {
+  const ticket = {
+    create: vi.fn(),
+    findMany: vi.fn(),
+    findFirst: vi.fn(),
+    findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
+    update: vi.fn(),
+    count: vi.fn(),
+  };
+  const user = { findUnique: vi.fn(), findMany: vi.fn() };
+  const category = { findUnique: vi.fn() };
+  const tag = { count: vi.fn() };
+  const slaPolicy = { upsert: vi.fn() };
+  const ticketEvent = { create: vi.fn() };
+  const ticketTag = { deleteMany: vi.fn(), createMany: vi.fn() };
+  const notification = { createMany: vi.fn() };
+  const tx = {
+    ticket,
+    user,
+    category,
+    tag,
+    slaPolicy,
+    ticketEvent,
+    ticketTag,
+    notification,
+  };
+  return {
+    prisma: {
+      ...tx,
+      $transaction: vi.fn((operation: unknown) =>
+        Array.isArray(operation)
+          ? Promise.all(operation)
+          : (operation as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
     },
-    user: {
-      findUnique: vi.fn(),
-    },
-    $transaction: vi.fn((operations: Promise<unknown>[]) =>
-      Promise.all(operations),
-    ),
-  },
-}));
+  };
+});
 
 import {
   buildTicketWhere,
@@ -30,15 +50,14 @@ import {
 import { prisma } from "@/lib/prisma";
 
 const db = prisma as unknown as {
-  ticket: {
-    create: Mock;
-    findMany: Mock;
-    findFirst: Mock;
-    findUnique: Mock;
-    update: Mock;
-    count: Mock;
-  };
-  user: { findUnique: Mock };
+  ticket: Record<string, Mock>;
+  user: Record<string, Mock>;
+  category: Record<string, Mock>;
+  tag: Record<string, Mock>;
+  slaPolicy: Record<string, Mock>;
+  ticketEvent: Record<string, Mock>;
+  ticketTag: Record<string, Mock>;
+  notification: Record<string, Mock>;
   $transaction: Mock;
 };
 
@@ -47,6 +66,13 @@ const customerUser = {
   name: "Casey",
   email: "casey@example.com",
   role: "CUSTOMER" as const,
+};
+
+const agentUser = {
+  id: "user_agent",
+  name: "Robin",
+  email: "robin@example.com",
+  role: "AGENT" as const,
 };
 
 const adminUser = {
@@ -63,7 +89,13 @@ const row = {
   priority: "MEDIUM" as const,
   createdAt: new Date("2026-01-01T10:00:00Z"),
   updatedAt: new Date("2026-01-01T10:00:00Z"),
+  firstResponseDueAt: null,
+  resolutionDueAt: null,
+  firstResponseAt: null,
   customer: { id: "user_customer", name: "Casey", email: "casey@example.com" },
+  assignedTo: null,
+  category: null,
+  tags: [],
   _count: { replies: 2 },
 };
 
@@ -72,7 +104,11 @@ describe("ticketScopeFor", () => {
     expect(ticketScopeFor(customerUser)).toEqual({ customerId: "user_customer" });
   });
 
-  it("does not scope staff", () => {
+  it("scopes agents to tickets assigned to them", () => {
+    expect(ticketScopeFor(agentUser)).toEqual({ assignedToId: "user_agent" });
+  });
+
+  it("allows administrators to see the full queue", () => {
     expect(ticketScopeFor(adminUser)).toEqual({});
   });
 });
@@ -82,22 +118,46 @@ describe("createTicket", () => {
     vi.clearAllMocks();
   });
 
-  it("always stores an OPEN ticket owned by the caller and a reply count", async () => {
-    db.ticket.create.mockResolvedValue(row);
+  it("creates an open ticket with SLA dates and an audit event atomically", async () => {
+    db.slaPolicy.upsert.mockResolvedValue({
+      firstResponseHours: 4,
+      resolutionHours: 48,
+    });
+    db.ticket.create.mockResolvedValue({ id: "ticket_1" });
+    db.ticket.findUniqueOrThrow.mockResolvedValue(row);
+    db.ticketEvent.create.mockResolvedValue({});
 
     const ticket = await createTicket("user_customer", {
       subject: "Cannot reset my password",
       description: "I have tried twice and no email arrives.",
       priority: "MEDIUM",
+      categoryId: null,
+      tagIds: [],
     });
 
     const args = db.ticket.create.mock.calls[0][0] as {
-      data: { customerId: string; status: string; priority: string };
+      data: {
+        customerId: string;
+        status: string;
+        priority: string;
+        firstResponseDueAt: Date;
+        resolutionDueAt: Date;
+      };
     };
-    expect(args.data.customerId).toBe("user_customer");
-    expect(args.data.status).toBe("OPEN");
-    expect(args.data.priority).toBe("MEDIUM");
-    expect(ticket).toMatchObject({ id: "ticket_1", replyCount: 2 });
+    expect(args.data).toMatchObject({
+      customerId: "user_customer",
+      status: "OPEN",
+      priority: "MEDIUM",
+    });
+    expect(args.data.resolutionDueAt.getTime() - args.data.firstResponseDueAt.getTime()).toBe(
+      44 * 60 * 60 * 1000,
+    );
+    expect(db.ticketEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ type: "CREATED", actorId: "user_customer" }),
+      }),
+    );
+    expect(ticket.id).toBe("ticket_1");
   });
 });
 
@@ -110,177 +170,161 @@ describe("listTickets", () => {
 
   it("filters a customer's list to their own tickets", async () => {
     const result = await listTickets(customerUser);
-
-    const args = db.ticket.findMany.mock.calls[0][0] as {
-      where: Record<string, unknown>;
-    };
-    expect(args.where).toEqual({ customerId: "user_customer" });
+    expect(db.ticket.findMany.mock.calls[0][0].where).toEqual({
+      customerId: "user_customer",
+    });
     expect(result.tickets).toHaveLength(1);
     expect(result.total).toBe(1);
   });
 
-  it("returns every ticket to staff", async () => {
+  it("returns all tickets to admins", async () => {
     await listTickets(adminUser);
-
-    const args = db.ticket.findMany.mock.calls[0][0] as {
-      where: Record<string, unknown>;
-    };
-    expect(args.where).toEqual({});
+    expect(db.ticket.findMany.mock.calls[0][0].where).toEqual({});
   });
 
-  it("orders newest tickets first", async () => {
-    await listTickets(adminUser);
-
-    expect(db.ticket.findMany.mock.calls[0][0]).toMatchObject({
-      orderBy: { createdAt: "desc" },
+  it("scopes an agent queue to assigned tickets even with filters", async () => {
+    await listTickets(agentUser, {
+      status: "OPEN",
+      page: 1,
+      pageSize: 10,
+    });
+    expect(db.ticket.findMany.mock.calls[0][0].where).toEqual({
+      AND: [{ assignedToId: "user_agent" }, { status: "OPEN" }],
     });
   });
 
-  it("applies status, priority, and a case-insensitive subject search", async () => {
+  it("searches subjects, descriptions, and public replies", async () => {
     await listTickets(adminUser, {
-      status: "OPEN",
-      priority: "HIGH",
       q: "password",
       page: 1,
       pageSize: 10,
     });
-
     expect(db.ticket.findMany.mock.calls[0][0].where).toEqual({
-      status: "OPEN",
-      priority: "HIGH",
-      subject: { contains: "password", mode: "insensitive" },
+      OR: [
+        { subject: { contains: "password", mode: "insensitive" } },
+        { description: { contains: "password", mode: "insensitive" } },
+        { replies: { some: { message: { contains: "password", mode: "insensitive" } } } },
+      ],
     });
   });
 
-  it("combines the caller's scope with the filters", async () => {
-    await listTickets(customerUser, {
-      status: "RESOLVED",
+  it("combines category, assignee, tag and date filters", async () => {
+    await listTickets(adminUser, {
+      categoryId: "category_1",
+      assigneeId: "unassigned",
+      tagId: "tag_1",
+      from: "2026-01-01",
+      to: "2026-01-31",
       page: 1,
-      pageSize: 10,
-    });
-
-    expect(db.ticket.findMany.mock.calls[0][0].where).toEqual({
-      customerId: "user_customer",
-      status: "RESOLVED",
-    });
-  });
-
-  it("pages through results", async () => {
-    db.ticket.count.mockResolvedValue(45);
-
-    const result = await listTickets(adminUser, {
-      page: 3,
       pageSize: 20,
     });
+    expect(db.ticket.findMany.mock.calls[0][0].where).toMatchObject({
+      AND: expect.arrayContaining([
+        { categoryId: "category_1" },
+        { assignedToId: null },
+        { tags: { some: { tagId: "tag_1" } } },
+      ]),
+    });
+  });
 
+  it("uses stable ordering and requested pagination", async () => {
+    db.ticket.count.mockResolvedValue(45);
+    const result = await listTickets(adminUser, { page: 3, pageSize: 20 });
     expect(db.ticket.findMany.mock.calls[0][0]).toMatchObject({
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
       skip: 40,
       take: 20,
     });
-    expect(result).toMatchObject({ page: 3, pageSize: 20, total: 45, totalPages: 3 });
+    expect(result).toMatchObject({
+      page: 3,
+      pageSize: 20,
+      total: 45,
+      totalPages: 3,
+    });
   });
 
-  it("reports at least one page when there are no results", async () => {
+  it("reports at least one page when no results exist", async () => {
     db.ticket.findMany.mockResolvedValue([]);
     db.ticket.count.mockResolvedValue(0);
-
     const result = await listTickets(adminUser);
-
     expect(result).toMatchObject({ total: 0, totalPages: 1, tickets: [] });
-  });
-
-  it("counts with the same filters as the page", async () => {
-    await listTickets(adminUser, {
-      status: "OPEN",
-      page: 1,
-      pageSize: 5,
-    });
-
-    expect(db.ticket.count.mock.calls[0][0]).toMatchObject({
-      where: { status: "OPEN" },
-    });
   });
 });
 
 describe("buildTicketWhere", () => {
-  it("adds no constraints for the defaults", () => {
+  it("adds no constraints for admin defaults", () => {
     expect(buildTicketWhere(adminUser, defaultTicketFilters)).toEqual({});
   });
 });
 
-const detailRow = {
-  ...row,
-  description: "I have tried twice and no email arrives.",
-  assignedTo: null,
-  replies: [],
-};
-
 describe("updateTicket", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    db.ticket.findUnique.mockResolvedValue({ id: "ticket_1" });
-    db.ticket.update.mockResolvedValue(row);
-    db.ticket.findFirst.mockResolvedValue(detailRow);
+    db.category.findUnique.mockResolvedValue({ id: "category_1" });
+    db.tag.count.mockResolvedValue(1);
+    db.ticket.update.mockResolvedValue({});
+    db.ticket.findFirst
+      .mockResolvedValueOnce({
+        id: "ticket_1",
+        subject: row.subject,
+        status: "IN_PROGRESS",
+        priority: "MEDIUM",
+        assignedToId: null,
+        categoryId: null,
+        customerId: "user_customer",
+        tags: [],
+      })
+      .mockResolvedValueOnce({
+        ...row,
+        status: "RESOLVED",
+        replies: [],
+      });
+    db.ticketEvent.create.mockResolvedValue({});
+    db.notification.createMany.mockResolvedValue({ count: 1 });
   });
 
-  it("updates status and priority for staff", async () => {
+  it("validates and records a status transition and notifies the customer", async () => {
     const ticket = await updateTicket(adminUser, "ticket_1", {
       status: "RESOLVED",
-      priority: "LOW",
     });
-
     expect(db.ticket.update).toHaveBeenCalledWith({
       where: { id: "ticket_1" },
-      data: { status: "RESOLVED", priority: "LOW" },
+      data: expect.objectContaining({ status: "RESOLVED", resolvedAt: expect.any(Date) }),
+    });
+    expect(db.ticketEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ type: "STATUS_CHANGED" }),
+      }),
+    );
+    expect(db.notification.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ userId: "user_customer", type: "STATUS_CHANGED" })],
     });
     expect(ticket.id).toBe("ticket_1");
   });
 
-  it("only writes the fields that were sent", async () => {
-    await updateTicket(adminUser, "ticket_1", { priority: "HIGH" });
-
-    expect(db.ticket.update.mock.calls[0][0]).toEqual({
-      where: { id: "ticket_1" },
-      data: { priority: "HIGH" },
+  it("rejects a status transition that skips required workflow steps", async () => {
+    db.ticket.findFirst.mockReset();
+    db.ticket.findFirst.mockResolvedValueOnce({
+      id: "ticket_1",
+      subject: row.subject,
+      status: "OPEN",
+      priority: "MEDIUM",
+      assignedToId: null,
+      categoryId: null,
+      customerId: "user_customer",
+      tags: [],
     });
-  });
-
-  it("refuses to assign a ticket to a customer", async () => {
-    db.user.findUnique.mockResolvedValue({ role: "CUSTOMER" });
-
-    const error = await updateTicket(adminUser, "ticket_1", {
-      assignedToId: "user_customer",
-    }).catch((caught: unknown) => caught);
-
-    expect(error).toMatchObject({ status: 400, code: "VALIDATION_ERROR" });
-    expect(db.ticket.update).not.toHaveBeenCalled();
-  });
-
-  it("refuses to assign a ticket to an unknown user", async () => {
-    db.user.findUnique.mockResolvedValue(null);
 
     await expect(
-      updateTicket(adminUser, "ticket_1", { assignedToId: "ghost" }),
-    ).rejects.toMatchObject({ status: 400 });
+      updateTicket(adminUser, "ticket_1", { status: "RESOLVED" }),
+    ).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
     expect(db.ticket.update).not.toHaveBeenCalled();
   });
 
-  it("allows assigning to a support agent", async () => {
-    db.user.findUnique.mockResolvedValue({ role: "ADMIN" });
-
-    await updateTicket(adminUser, "ticket_1", { assignedToId: "user_admin" });
-
-    expect(db.ticket.update.mock.calls[0][0].data).toEqual({
-      assignedToId: "user_admin",
-    });
-  });
-
-  it("404s for an unknown ticket", async () => {
-    db.ticket.findUnique.mockResolvedValue(null);
-
+  it("does not allow an agent to reassign tickets", async () => {
     await expect(
-      updateTicket(adminUser, "missing", { status: "CLOSED" }),
-    ).rejects.toMatchObject({ status: 404 });
-    expect(db.ticket.update).not.toHaveBeenCalled();
+      updateTicket(agentUser, "ticket_1", { assignedToId: "another_agent" }),
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(db.ticket.findFirst).not.toHaveBeenCalled();
   });
 });

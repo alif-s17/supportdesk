@@ -17,24 +17,32 @@ export function ReplyForm({ ticketId }: { ticketId: string }) {
     const formData = new FormData(event.currentTarget);
     const message = String(formData.get("message") ?? "");
 
-    const response = await fetch(`/api/tickets/${ticketId}/replies`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
-    });
+    try {
+      const response = await fetch(`/api/tickets/${ticketId}/replies`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
 
-    setPending(false);
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as
+          | { error?: { message?: string } }
+          | null;
+        setError(body?.error?.message ?? "Could not send your reply.");
+        return;
+      }
 
-    if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as
-        | { error?: { message?: string } }
-        | null;
-      setError(body?.error?.message ?? "Could not send your reply.");
-      return;
+      formRef.current?.reset();
+      router.refresh();
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not connect to SupportDesk.",
+      );
+    } finally {
+      setPending(false);
     }
-
-    formRef.current?.reset();
-    router.refresh();
   }
 
   return (

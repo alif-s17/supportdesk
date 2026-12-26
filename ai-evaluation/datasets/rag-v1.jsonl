@@ -1,0 +1,19 @@
+{"id":"rag-001","question":"My password reset email never arrives. What should I check?","relevantSlugs":["reset-your-password"],"answerable":true}
+{"id":"rag-002","question":"How long is a password reset link valid for?","relevantSlugs":["reset-your-password"],"answerable":true}
+{"id":"rag-003","question":"I requested two password reset links. Which one works?","relevantSlugs":["reset-your-password"],"answerable":true}
+{"id":"rag-004","question":"My account got locked after too many failed sign-in attempts. How long does the lock last?","relevantSlugs":["account-locked"],"answerable":true}
+{"id":"rag-005","question":"I am locked out of my account and need access today. What priority will my ticket get?","relevantSlugs":["account-locked","ticket-status-and-priority"],"answerable":true}
+{"id":"rag-006","question":"The invoice I downloaded shows an old company name. How do I fix it?","relevantSlugs":["billing-and-invoices"],"answerable":true}
+{"id":"rag-007","question":"Where can I download my invoices?","relevantSlugs":["billing-and-invoices"],"answerable":true}
+{"id":"rag-008","question":"How do I change the card on file for the next billing cycle?","relevantSlugs":["update-payment-method"],"answerable":true}
+{"id":"rag-009","question":"My payment failed. How long do you keep retrying it?","relevantSlugs":["update-payment-method"],"answerable":true}
+{"id":"rag-010","question":"What does it mean when my ticket status changes to resolved?","relevantSlugs":["ticket-status-and-priority"],"answerable":true}
+{"id":"rag-011","question":"Who can see the tickets I open?","relevantSlugs":["ticket-status-and-priority"],"answerable":true}
+{"id":"rag-012","question":"How quickly will support send a first response to my ticket?","relevantSlugs":["response-and-resolution-targets"],"answerable":true}
+{"id":"rag-013","question":"What information helps support resolve my ticket faster?","relevantSlugs":["response-and-resolution-targets"],"answerable":true}
+{"id":"rag-014","question":"Does the reset link expire after a day or after an hour?","relevantSlugs":["reset-your-password"],"answerable":true}
+{"id":"rag-015","question":"What is your refund policy for annual subscriptions?","relevantSlugs":[],"answerable":false}
+{"id":"rag-016","question":"Do you offer phone support on weekends?","relevantSlugs":[],"answerable":false}
+{"id":"rag-017","question":"Can I move my workspace to a different data region?","relevantSlugs":[],"answerable":false}
+{"id":"rag-018","question":"What is the discount for nonprofits?","relevantSlugs":[],"answerable":false}
+{"id":"rag-019","question":"How do I integrate SupportDesk with Slack notifications?","relevantSlugs":[],"answerable":false}

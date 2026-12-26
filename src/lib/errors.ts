@@ -8,6 +8,9 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "VALIDATION_ERROR"
   | "CONFLICT"
+  | "RATE_LIMITED"
+  | "SERVICE_UNAVAILABLE"
+  | "UPSTREAM_ERROR"
   | "INTERNAL_ERROR";
 
 export type ValidationDetail = {
@@ -50,6 +53,15 @@ export const apiErrors = {
   ) => new ApiError(400, "VALIDATION_ERROR", message, details),
 
   conflict: (message: string) => new ApiError(409, "CONFLICT", message),
+
+  rateLimited: (message: string) =>
+    new ApiError(429, "RATE_LIMITED", message),
+
+  unavailable: (message: string) =>
+    new ApiError(503, "SERVICE_UNAVAILABLE", message),
+
+  upstream: (message: string) =>
+    new ApiError(502, "UPSTREAM_ERROR", message),
 
   internal: (message = "Something went wrong. Please try again.") =>
     new ApiError(500, "INTERNAL_ERROR", message),

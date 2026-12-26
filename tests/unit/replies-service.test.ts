@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
-    ticket: {
-      findFirst: vi.fn(),
-      update: vi.fn(),
+vi.mock("@/lib/prisma", () => {
+  const ticket = { findFirst: vi.fn(), update: vi.fn() };
+  const ticketReply = { create: vi.fn(), findMany: vi.fn() };
+  const ticketEvent = { create: vi.fn() };
+  const notification = { createMany: vi.fn() };
+  const user = { findMany: vi.fn() };
+  const tx = { ticket, ticketReply, ticketEvent, notification, user };
+  return {
+    prisma: {
+      ...tx,
+      $transaction: vi.fn((operation: (client: typeof tx) => Promise<unknown>) =>
+        operation(tx),
+      ),
     },
-    ticketReply: {
-      create: vi.fn(),
-      findMany: vi.fn(),
-    },
-  },
-}));
+  };
+});
 
 import { addReply, listReplies } from "@/lib/services/replies";
 import { prisma } from "@/lib/prisma";
@@ -19,6 +23,9 @@ import { prisma } from "@/lib/prisma";
 const db = prisma as unknown as {
   ticket: { findFirst: Mock; update: Mock };
   ticketReply: { create: Mock; findMany: Mock };
+  ticketEvent: { create: Mock };
+  notification: { createMany: Mock };
+  user: { findMany: Mock };
 };
 
 const customerUser = {
@@ -44,10 +51,19 @@ describe("addReply", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db.ticket.update.mockResolvedValue({ id: "ticket_1" });
+    db.ticket.findFirst.mockResolvedValue({
+      id: "ticket_1",
+      subject: "Cannot reset password",
+      customerId: "user_customer",
+      assignedToId: null,
+      firstResponseAt: null,
+    });
+    db.ticketEvent.create.mockResolvedValue({});
+    db.notification.createMany.mockResolvedValue({ count: 1 });
+    db.user.findMany.mockResolvedValue([{ id: "user_agent" }]);
   });
 
   it("stores the reply under the signed-in author and bumps the ticket", async () => {
-    db.ticket.findFirst.mockResolvedValue({ id: "ticket_1" });
     db.ticketReply.create.mockResolvedValue(replyRow);
 
     const reply = await addReply(customerUser, "ticket_1", "Any update on this?");

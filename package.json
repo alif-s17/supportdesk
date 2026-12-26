@@ -19,7 +19,11 @@
     "db:reset": "prisma migrate reset --force",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "db:test:migrate": "node scripts/migrate-test-db.mjs"
+    "db:test:migrate": "node scripts/migrate-test-db.mjs",
+    "eval:rag": "tsx scripts/eval-rag.ts",
+    "eval:classify": "tsx scripts/eval-classify.ts",
+    "eval:agent": "tsx scripts/eval-agent.ts",
+    "ai:prune-logs": "tsx scripts/prune-ai-logs.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

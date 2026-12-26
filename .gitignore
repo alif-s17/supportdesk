@@ -44,6 +44,9 @@ next-env.d.ts
 # prisma generated client
 /src/generated/
 
+# generated evaluation run outputs (regenerate with npm run eval:*)
+/ai-evaluation/results/
+
 # local package caches (kept inside the workspace by the sandboxed setup)
 /.npm-cache/
 /.pnpm-store/

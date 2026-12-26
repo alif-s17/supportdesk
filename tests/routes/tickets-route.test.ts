@@ -192,7 +192,7 @@ describe("POST /api/tickets", () => {
     await expect(response.json()).resolves.toEqual({ ticket: serialisedTicket });
     expect(createTicketMock).toHaveBeenCalledWith(
       "user_customer",
-      validBody,
+      { ...validBody, tagIds: [] },
     );
   });
 

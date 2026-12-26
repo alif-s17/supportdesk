@@ -4,7 +4,9 @@ import {
   createTicketSchema,
   credentialsSchema,
   registerSchema,
+  ticketQuerySchema,
   updateTicketSchema,
+  slaPolicySchema,
 } from "@/lib/validation";
 
 describe("registerSchema", () => {
@@ -93,7 +95,7 @@ describe("createTicketSchema", () => {
     const result = createTicketSchema.safeParse(valid);
 
     expect(result.success).toBe(true);
-    expect(result.data).toEqual({ ...valid, priority: "MEDIUM" });
+    expect(result.data).toEqual({ ...valid, priority: "MEDIUM", tagIds: [] });
   });
 
   it("trims the subject and description", () => {
@@ -101,12 +103,14 @@ describe("createTicketSchema", () => {
       subject: "  Printer offline  ",
       description: "  The office printer will not connect.  ",
       priority: "HIGH",
+      tagIds: [],
     });
 
     expect(result.data).toEqual({
       subject: "Printer offline",
       description: "The office printer will not connect.",
       priority: "HIGH",
+      tagIds: [],
     });
   });
 
@@ -118,6 +122,47 @@ describe("createTicketSchema", () => {
     ["owner supplied by the client", { ...valid, customerId: "someone-else" }],
   ])("rejects %s", (_label, payload) => {
     expect(createTicketSchema.safeParse(payload).success).toBe(false);
+  });
+
+  it("rejects duplicate or excessive tags", () => {
+    expect(
+      createTicketSchema.safeParse({
+        ...valid,
+        tagIds: ["same", "same"],
+      }).success,
+    ).toBe(false);
+    expect(
+      createTicketSchema.safeParse({
+        ...valid,
+        tagIds: Array.from({ length: 11 }, (_, index) => `tag_${index}`),
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("Phase 1 query and SLA validation", () => {
+  it("rejects an inverted date range", () => {
+    expect(
+      ticketQuerySchema.safeParse({
+        from: "2026-02-01",
+        to: "2026-01-01",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("bounds SLA targets to positive whole hours", () => {
+    expect(
+      slaPolicySchema.safeParse({
+        firstResponseHours: 4,
+        resolutionHours: 48,
+      }).success,
+    ).toBe(true);
+    expect(
+      slaPolicySchema.safeParse({
+        firstResponseHours: 0,
+        resolutionHours: 48,
+      }).success,
+    ).toBe(false);
   });
 });
 

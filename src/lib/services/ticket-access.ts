@@ -2,13 +2,13 @@ import { apiErrors } from "../errors";
 import type { SessionUser } from "../guards";
 import { prisma } from "../prisma";
 
-/**
- * Customers only ever see their own tickets; staff see the whole queue.
- * Every read path spreads this into its `where` clause so the scope cannot be
- * forgotten in one place and honoured in another.
- */
-export function ticketScopeFor(user: SessionUser): { customerId?: string } {
-  return user.role === "ADMIN" ? {} : { customerId: user.id };
+/** Centralized visibility scope; agents only see tickets assigned to them. */
+export function ticketScopeFor(
+  user: SessionUser,
+): { customerId?: string; assignedToId?: string } {
+  if (user.role === "ADMIN") return {};
+  if (user.role === "AGENT") return { assignedToId: user.id };
+  return { customerId: user.id };
 }
 
 /** Returns the ticket if the caller may see it, otherwise throws 404. */

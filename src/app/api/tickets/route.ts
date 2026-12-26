@@ -4,7 +4,19 @@ import { parseJsonBody, parseQuery } from "@/lib/http";
 import { createTicket, listTickets } from "@/lib/services/tickets";
 import { createTicketSchema, ticketQuerySchema } from "@/lib/validation";
 
-const queryKeys = ["q", "status", "priority", "page", "pageSize"] as const;
+const queryKeys = [
+  "q",
+  "status",
+  "priority",
+  "categoryId",
+  "assigneeId",
+  "tagId",
+  "queue",
+  "from",
+  "to",
+  "page",
+  "pageSize",
+] as const;
 
 export async function GET(request: Request): Promise<Response> {
   try {

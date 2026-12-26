@@ -75,7 +75,7 @@ export async function registerCustomer(
 
 export async function listSupportAgents(): Promise<SupportAgent[]> {
   const users = await prisma.user.findMany({
-    where: { role: "ADMIN" },
+    where: { role: { in: ["AGENT", "ADMIN"] } },
     orderBy: { name: "asc" },
     select: { id: true, name: true, email: true },
   });
